@@ -55,7 +55,7 @@ one affected Windows version — and a metadata
 table naming its own CVE ID with the standard metadata rows filled
 in — the severity row naming a CVSS score in the 0.0–10.0 range (the
 "CVSS 3.1" version token alone does not count) and the fix-date row
-naming a real calendar date — every analysis cites at least one
+naming a real calendar date that is not in the future — every analysis cites at least one
 external link in its references section, anchored to both the vendor
 advisory (microsoft.com) and the NVD entry (nvd.nist.gov) for its
 own CVE ID, with every NVD record link in the section naming that

@@ -176,6 +176,12 @@ analysis entry cannot silently drift from the layout:
     trigger header disclaims these very primitives in prose ("no
     token stealing ..."), and that disclaimer must not trip the
     check it motivated.
+27. The metadata table's fix date is not in the future: check 14
+    only verifies the date exists, so a date such as 2027 年 1 月
+    13 日 would otherwise pass while the entry claims a fix that
+    has not happened yet — contradicting the repository's
+    "patched CVEs only" scope. A fix date must be on or before
+    today.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -342,13 +348,24 @@ def check_analysis(entry_dir, errors):
                 int(group) for group in date_match.groups()
             )
             try:
-                date(year, month, day)
+                parsed_date = date(year, month, day)
             except ValueError:
                 errors.append(
                     f"{cve}: metadata table '修复时间' row names an "
                     "impossible calendar date "
                     f"(got: {fix_date[:60]})"
                 )
+            else:
+                # Check 27: a fix date in the future claims a fix
+                # that has not happened yet, contradicting the
+                # "patched CVEs only" scope.
+                if parsed_date > date.today():
+                    errors.append(
+                        f"{cve}: metadata table '修复时间' row names a "
+                        "future date "
+                        f"(got: {fix_date[:60]}) — a patched CVE's fix "
+                        "date cannot be in the future"
+                    )
 
     poc_readme = entry_dir / "poc" / "README.md"
     trigger = entry_dir / "poc" / "trigger.c"
