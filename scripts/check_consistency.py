@@ -182,6 +182,12 @@ analysis entry cannot silently drift from the layout:
     has not happened yet — contradicting the repository's
     "patched CVEs only" scope. A fix date must be on or before
     today.
+28. Every ``analysis.md`` names at least one fixed build number in
+    its ``## 受影响版本`` (affected versions) section: the section
+    exists to give a reader a patch-compliance baseline, so a
+    section naming only version names ("Windows 10 1803 / 1809 /
+    ...") would leave a reader with no build to compare against.
+    Check 22 only requires a version name.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -838,6 +844,34 @@ def check_affected_versions_name_windows(entry_dir, errors):
         )
 
 
+def check_affected_versions_name_fixed_build(entry_dir, errors):
+    """Affected-versions section must name a fixed build number.
+
+    The section exists to give a reader a patch-compliance baseline
+    (per the NVD CPE list the entries cite), so a section naming
+    only version names ("Windows 10 1803 / 1809 / ...") would leave
+    a reader with no build to compare against. Check 22 only
+    requires a Windows version name. At least one concrete fixed
+    build such as 10.0.19042.804 or 6.2.9200.24216 must appear in
+    ``## 受影响版本``. A missing section is already reported by
+    ``check_analysis`` and is not double-reported here.
+    """
+    analysis = entry_dir / "analysis.md"
+    if not analysis.exists():
+        return
+    bodies = section_bodies(analysis.read_text(encoding="utf-8"))
+    affected = bodies.get("受影响版本")
+    if affected is None:
+        return
+    if not re.search(r"\d+\.\d+\.\d{4,5}", affected):
+        errors.append(
+            f"{entry_dir.name}: analysis.md names no fixed build "
+            "number (e.g. 10.0.19042.804) in '## 受影响版本' (the "
+            "section must give the fixed build readers compare "
+            "against)"
+        )
+
+
 def check_detection_entries_name_telemetry(errors):
     """Detection entries must name a defender telemetry source.
 
@@ -1151,6 +1185,7 @@ def main():
         check_reference_msrc_links_name_cve(entry_dir, errors)
         check_detection_section_names_telemetry(entry_dir, errors)
         check_affected_versions_name_windows(entry_dir, errors)
+        check_affected_versions_name_fixed_build(entry_dir, errors)
         check_trigger_no_weaponization(entry_dir, errors)
         if check_poc_compiles(entry_dir, errors):
             compiled += 1
@@ -1187,7 +1222,7 @@ def main():
         "the entry's own CVE, every MSRC advisory link naming the "
         "entry's own CVE, detection sections naming a "
         "defender telemetry source, affected-versions sections naming "
-        "an affected Windows version, detection entries anchored "
+        "an affected Windows version and a fixed build, detection entries anchored "
         "to a published analysis and naming a defender telemetry "
         "source, kernel notes anchored to a published analysis, "
         "README indexes (including CWE classes) and "
