@@ -188,6 +188,14 @@ analysis entry cannot silently drift from the layout:
     section naming only version names ("Windows 10 1803 / 1809 /
     ...") would leave a reader with no build to compare against.
     Check 22 only requires a version name.
+29. Every ``analysis.md`` names at least one KB (knowledge base)
+    article number in its ``## 受影响版本`` section: a fixed build
+    alone tells a reader which build is patched, but not which
+    update to install — the KB number is the identifier Windows
+    Update, WSUS, and the Microsoft Update Catalog all key on.
+    Three of the four entries already carried KB numbers next to
+    their fixed builds; CVE-2022-21882 was the exception, so this
+    check also closes that gap rather than merely guarding it.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -872,6 +880,33 @@ def check_affected_versions_name_fixed_build(entry_dir, errors):
         )
 
 
+def check_affected_versions_name_kb(entry_dir, errors):
+    """Affected-versions section must name a KB article number.
+
+    A fixed build tells a reader which build is patched, but not
+    which update to install: the KB number is the identifier
+    Windows Update, WSUS, and the Microsoft Update Catalog all
+    key on. Check 28 only requires a fixed build. At least one KB
+    number such as KB5009543 must appear in ``## 受影响版本``.
+    A missing section is already reported by ``check_analysis``
+    and is not double-reported here.
+    """
+    analysis = entry_dir / "analysis.md"
+    if not analysis.exists():
+        return
+    bodies = section_bodies(analysis.read_text(encoding="utf-8"))
+    affected = bodies.get("受影响版本")
+    if affected is None:
+        return
+    if not re.search(r"\bKB\d{6,7}\b", affected):
+        errors.append(
+            f"{entry_dir.name}: analysis.md names no KB number "
+            "(e.g. KB5009543) in '## 受影响版本' (the section "
+            "must name the update readers install to reach the "
+            "fixed build)"
+        )
+
+
 def check_detection_entries_name_telemetry(errors):
     """Detection entries must name a defender telemetry source.
 
@@ -1186,6 +1221,7 @@ def main():
         check_detection_section_names_telemetry(entry_dir, errors)
         check_affected_versions_name_windows(entry_dir, errors)
         check_affected_versions_name_fixed_build(entry_dir, errors)
+        check_affected_versions_name_kb(entry_dir, errors)
         check_trigger_no_weaponization(entry_dir, errors)
         if check_poc_compiles(entry_dir, errors):
             compiled += 1
@@ -1222,7 +1258,7 @@ def main():
         "the entry's own CVE, every MSRC advisory link naming the "
         "entry's own CVE, detection sections naming a "
         "defender telemetry source, affected-versions sections naming "
-        "an affected Windows version and a fixed build, detection entries anchored "
+        "an affected Windows version, a fixed build, and a KB number, detection entries anchored "
         "to a published analysis and naming a defender telemetry "
         "source, kernel notes anchored to a published analysis, "
         "README indexes (including CWE classes) and "
