@@ -196,6 +196,21 @@ analysis entry cannot silently drift from the layout:
     Three of the four entries already carried KB numbers next to
     their fixed builds; CVE-2022-21882 was the exception, so this
     check also closes that gap rather than merely guarding it.
+30. Every ``analysis.md`` whose metadata "在野利用" (in-the-wild)
+    row states the entry was added to CISA's Known Exploited
+    Vulnerabilities catalog links that catalog entry in its
+    ``## 参考来源`` (references) section: check 17 only anchors
+    the references to the vendor advisory and the NVD record, so
+    an entry claiming a KEV listing could otherwise pass while
+    citing no KEV record at all — the claim would rest on the
+    NVD bullet's passing mention of "KEV 收录信息" instead of
+    the catalog entry itself. The KEV catalog URL is per-CVE by
+    construction (``/known-exploited-vulnerabilities-catalog?
+    field_cve=CVE-YYYY-NNNNN``), so the link must name the
+    entry's own CVE ID. Entries whose "在野利用" row does not
+    claim a KEV listing are left alone; CVE-2021-1732 was the
+    exception, so this check also closes that gap rather than
+    merely guarding it.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -794,6 +809,65 @@ def check_reference_msrc_links_name_cve(entry_dir, errors):
             )
 
 
+def check_reference_kev_link(entry_dir, errors):
+    """KEV-listed entries must link their CISA KEV catalog entry.
+
+    Check 17 only anchors the references to the vendor advisory
+    and the NVD record, so an entry whose metadata "在野利用" row
+    states it was added to CISA's Known Exploited Vulnerabilities
+    catalog could pass while citing no KEV record at all — the
+    claim would rest on the NVD bullet's passing mention of "KEV
+    收录信息" instead of the catalog entry itself. The KEV
+    catalog URL is per-CVE by construction
+    (``/known-exploited-vulnerabilities-catalog?field_cve=
+    CVE-YYYY-NNNNN``), so the link must name this entry's own CVE
+    ID (case-insensitive). Entries whose "在野利用" row does not
+    claim a KEV listing are left alone. A missing references
+    section is already reported by ``check_reference_links`` and
+    is not double-reported here.
+    """
+    cve = entry_dir.name
+    analysis = entry_dir / "analysis.md"
+    if not analysis.exists():
+        return
+    text = analysis.read_text(encoding="utf-8")
+    preamble = text.split("## ", 1)[0]
+    in_the_wild = re.search(
+        r"\|\s*在野利用\s*\|\s*([^|]+?)\s*\|", preamble
+    )
+    if in_the_wild is None:
+        return
+    if "KEV" not in in_the_wild.group(1):
+        return
+    sections = re.split(r"^## ", text, flags=re.M)
+    ref_section = next(
+        (s for s in sections if s.startswith("参考来源")), None
+    )
+    if ref_section is None:
+        return
+    urls = re.findall(
+        r"https?://([^/\s)]+)([^)\s]*)", ref_section, flags=re.I
+    )
+    cve_lower = cve.lower()
+    kev_urls = [
+        host + path
+        for host, path in urls
+        if (host.lower() == "cisa.gov"
+            or host.lower().endswith(".cisa.gov"))
+        and path.lower().startswith(
+            "/known-exploited-vulnerabilities-catalog"
+        )
+    ]
+    if not any(cve_lower in url.lower() for url in kev_urls):
+        errors.append(
+            f"{cve}: metadata '在野利用' row states a CISA KEV "
+            "listing but '## 参考来源' cites no KEV catalog "
+            f"entry for {cve} (add the cisa.gov/"
+            "known-exploited-vulnerabilities-catalog link with "
+            f"field_cve={cve})"
+        )
+
+
 def check_detection_section_names_telemetry(entry_dir, errors):
     """Detection & mitigation must name a defender telemetry source.
 
@@ -1218,6 +1292,7 @@ def main():
         check_reference_anchors_name_cve(entry_dir, errors)
         check_reference_nvd_links_name_cve(entry_dir, errors)
         check_reference_msrc_links_name_cve(entry_dir, errors)
+        check_reference_kev_link(entry_dir, errors)
         check_detection_section_names_telemetry(entry_dir, errors)
         check_affected_versions_name_windows(entry_dir, errors)
         check_affected_versions_name_fixed_build(entry_dir, errors)
@@ -1256,7 +1331,8 @@ def main():
         "reference links anchored to the vendor advisory and the NVD "
         "entry for the entry's own CVE, every NVD record link naming "
         "the entry's own CVE, every MSRC advisory link naming the "
-        "entry's own CVE, detection sections naming a "
+        "entry's own CVE, KEV-listed entries linking their own CISA "
+        "KEV catalog entry, detection sections naming a "
         "defender telemetry source, affected-versions sections naming "
         "an affected Windows version, a fixed build, and a KB number, detection entries anchored "
         "to a published analysis and naming a defender telemetry "
