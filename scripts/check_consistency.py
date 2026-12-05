@@ -211,6 +211,16 @@ analysis entry cannot silently drift from the layout:
     claim a KEV listing are left alone; CVE-2021-1732 was the
     exception, so this check also closes that gap rather than
     merely guarding it.
+31. Every ``analysis.md`` names its own CVE ID in its ``# `` title
+    line: check 2 only requires the CVE ID to appear somewhere
+    before the first ``## `` section, and both the title and the
+    metadata table live there, so a title copied from another
+    entry — naming the wrong CVE in the most prominent line of
+    the document — would otherwise pass while the reader's first
+    impression is wrong. (A title may legitimately also name a
+    predecessor CVE — CVE-2022-21882 cites CVE-2021-1732 as the
+    patch it bypasses — so only the own ID is required, not the
+    absence of others, same as check 18.)
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -315,6 +325,19 @@ def check_analysis(entry_dir, errors):
 
     if cve not in text.split("## ", 1)[0]:
         errors.append(f"{cve}: CVE ID not named before the first section")
+
+    # Check 31: the title line must name its own CVE ID. Check 2 only
+    # requires the ID to appear somewhere in the preamble, so a title
+    # copied from another entry would otherwise pass while naming the
+    # wrong vulnerability in the document's most prominent line.
+    title_match = re.search(r"^# (.+)$", text, flags=re.M)
+    if title_match is None:
+        errors.append(f"{cve}: analysis.md has no '# ' title line")
+    elif cve not in title_match.group(1):
+        errors.append(
+            f"{cve}: analysis.md title does not name {cve} "
+            f"(got: {title_match.group(1)[:60]})"
+        )
 
     table_match = re.search(r"\|\s*漏洞编号\s*\|\s*(CVE-\d+-\d+)\s*\|", text)
     if table_match is None:
@@ -1326,7 +1349,7 @@ def main():
     print(
         f"OK: {len(entry_dirs)} analyses, {detection_count} detection entries, "
         f"{notes_count} kernel notes, all standard sections (each with "
-        "content), standard metadata rows, PoC files and build commands, "
+        "content), titles naming their own CVE ID, standard metadata rows, PoC files and build commands, "
         f"{poc_build_note}, "
         "reference links anchored to the vendor advisory and the NVD "
         "entry for the entry's own CVE, every NVD record link naming "
