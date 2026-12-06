@@ -61,6 +61,7 @@ external link in its references section, anchored to both the vendor
 advisory (microsoft.com) and the NVD entry (nvd.nist.gov) for its
 own CVE ID, with every NVD record link in the section naming that
 same CVE ID, and every MSRC advisory link in the section naming
+that same CVE ID, and every KEV catalog link in the section naming
 that same CVE ID, and, where the metadata says the entry is CISA
 KEV-listed, a KEV catalog link for that same CVE ID, every entry ships its PoC
 README + trigger source with a documented mingw-w64 build command
