@@ -234,6 +234,16 @@ analysis entry cannot silently drift from the layout:
     carry this entry's own CVE ID (case-insensitive). A missing
     references section or no KEV link at all is already reported
     by checks 7 and 30 and is not double-reported here.
+33. Every fixed build number named in an entry's ``## 受影响版本``
+    (affected versions) section is paired with a KB number in the
+    same list item: check 28 only requires at least one fixed
+    build in the section and check 29 only requires at least one
+    KB anywhere in the section, so a build listed without its KB
+    — the two Windows Server 2008 lines in CVE-2023-29336 named
+    a fixed build and no update to install — would otherwise
+    pass while a reader has a build to compare against but no
+    update to install. A list item naming more builds than KBs
+    is reported; prose outside the list is left alone.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -1065,6 +1075,51 @@ def check_affected_versions_name_kb(entry_dir, errors):
         )
 
 
+def check_affected_versions_builds_paired_with_kb(entry_dir, errors):
+    """Every fixed build in affected-versions is paired with a KB.
+
+    A fixed build tells a reader which build is patched, and the KB
+    number tells them which update installs it — but only if the two
+    stay together. Check 28 only requires at least one fixed build
+    in the section and check 29 only requires at least one KB
+    anywhere in it, so a list item naming a build and no KB would
+    otherwise pass while a reader has a build to compare against
+    but no update to install. Each list item (a "- " line plus its
+    wrapped continuation lines) must name at least as many KB
+    numbers as fixed build numbers such as 10.0.19042.804 or
+    6.1.7601.26519. Prose outside the list is left alone, and a
+    missing section is already reported by ``check_analysis`` and
+    is not double-reported here.
+    """
+    analysis = entry_dir / "analysis.md"
+    if not analysis.exists():
+        return
+    bodies = section_bodies(analysis.read_text(encoding="utf-8"))
+    affected = bodies.get("受影响版本")
+    if affected is None:
+        return
+    items = []
+    for line in affected.splitlines():
+        if line.startswith("- "):
+            items.append(line[2:])
+        elif items and line[:1] in (" ", "\t") and line.strip():
+            # Wrapped continuation of the current list item; a
+            # flush-left line is the prose after the list, not
+            # part of the last item.
+            items[-1] += " " + line.strip()
+    for item in items:
+        builds = re.findall(r"\b\d+\.\d+\.\d+\.\d+\b", item)
+        kbs = re.findall(r"\bKB\d{6,7}\b", item)
+        if len(builds) > len(kbs):
+            errors.append(
+                f"{entry_dir.name}: '## 受影响版本' list item "
+                f"'{item[:80]}' names {len(builds)} fixed build(s) "
+                f"({', '.join(builds)}) but only {len(kbs)} KB "
+                "number(s) (every fixed build must be paired with "
+                "the KB that delivers it)"
+            )
+
+
 def check_detection_entries_name_telemetry(errors):
     """Detection entries must name a defender telemetry source.
 
@@ -1382,6 +1437,7 @@ def main():
         check_affected_versions_name_windows(entry_dir, errors)
         check_affected_versions_name_fixed_build(entry_dir, errors)
         check_affected_versions_name_kb(entry_dir, errors)
+        check_affected_versions_builds_paired_with_kb(entry_dir, errors)
         check_trigger_no_weaponization(entry_dir, errors)
         if check_poc_compiles(entry_dir, errors):
             compiled += 1
@@ -1420,7 +1476,8 @@ def main():
         "KEV catalog entry, every KEV catalog link naming the "
         "entry's own CVE, detection sections naming a "
         "defender telemetry source, affected-versions sections naming "
-        "an affected Windows version, a fixed build, and a KB number, detection entries anchored "
+        "an affected Windows version, a fixed build, and a KB number, "
+        "with every fixed build paired with its KB number, detection entries anchored "
         "to a published analysis and naming a defender telemetry "
         "source, kernel notes anchored to a published analysis, "
         "README indexes (including CWE classes) and "
