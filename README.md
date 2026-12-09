@@ -76,7 +76,9 @@ standard PoC README sections
 (what it does / does not do, expected behaviour, build, run, risk
 notice), every `detection/` entry is listed once
 in that directory's index, links to at least one published analysis,
-and names at least one defender telemetry source (Sysmon / ETW / EDR),
+names at least one defender telemetry source (Sysmon / ETW / EDR),
+and states its verification status (untested observations labelled
+「推测/待验证」),
 every `kernel-notes/` entry is listed once
 in the supporting-notes list below and links to at least one published
 analysis, and every relative Markdown link

@@ -244,6 +244,19 @@ analysis entry cannot silently drift from the layout:
     pass while a reader has a build to compare against but no
     update to install. A list item naming more builds than KBs
     is reported; prose outside the list is left alone.
+34. Every ``detection/*.md`` entry (other than the directory's own
+    ``README.md``) states its verification status explicitly,
+    with the ``「推测/待验证」`` label for untested observations
+    or a ``已验证`` statement for tested ones: the detection
+    directory's README promises that untested observations are
+    explicitly labelled ``「推测/待验证」``, so an entry whose
+    preamble only says its points were not verified in a real
+    EDR / ETW environment — without carrying the promised label
+    — would otherwise pass while a reader cannot tell at a
+    glance which observations are speculation and which were
+    measured. ``win32k-callback-abuse.md`` was the exception, so
+    this check also closes that gap rather than merely guarding
+    it.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -1146,6 +1159,37 @@ def check_detection_entries_name_telemetry(errors):
             )
 
 
+def check_detection_entries_state_verification_status(errors):
+    """Detection entries must state their verification status.
+
+    The detection directory's README promises that untested
+    observations are explicitly labelled ``「推测/待验证」``,
+    so an entry whose preamble only says its points were not
+    verified in a real EDR / ETW environment — without carrying
+    the promised label — would leave a reader unable to tell at
+    a glance which observations are speculation and which were
+    measured. Either the ``「推测/待验证」`` label (untested) or
+    a ``已验证`` statement (tested) counts: a future entry whose
+    points were actually measured must not be forced to claim
+    otherwise. The directory's own README.md states the promise
+    itself and is excluded — same as check 21.
+    """
+    detection_dir = ROOT / "detection"
+    if not detection_dir.is_dir():
+        return
+    for entry_file in sorted(
+        p for p in detection_dir.glob("*.md") if p.name != "README.md"
+    ):
+        text = entry_file.read_text(encoding="utf-8")
+        if "推测/待验证" not in text and "已验证" not in text:
+            errors.append(
+                f"detection/{entry_file.name}: states no verification "
+                "status (detection entries must label untested "
+                "observations 「推测/待验证」 or state they were "
+                "已验证, per detection/README.md)"
+            )
+
+
 def check_readme_index(entry_dirs, errors):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     indexed = re.findall(r"\(analyses/(CVE-\d+-\d+)/analysis\.md\)", readme)
@@ -1447,6 +1491,7 @@ def main():
     detection_count = check_detection_index(errors)
     check_detection_entries_anchor_to_analysis(entry_dirs, errors)
     check_detection_entries_name_telemetry(errors)
+    check_detection_entries_state_verification_status(errors)
     notes_count = check_kernel_notes_index(errors)
     check_kernel_notes_anchor_to_analysis(entry_dirs, errors)
     check_links(sorted(ROOT.rglob("*.md")), errors)
@@ -1478,8 +1523,10 @@ def main():
         "defender telemetry source, affected-versions sections naming "
         "an affected Windows version, a fixed build, and a KB number, "
         "with every fixed build paired with its KB number, detection entries anchored "
-        "to a published analysis and naming a defender telemetry "
-        "source, kernel notes anchored to a published analysis, "
+        "to a published analysis, naming a defender telemetry "
+        "source, and stating their verification status "
+        "(untested observations labelled 推测/待验证), "
+        "kernel notes anchored to a published analysis, "
         "README indexes (including CWE classes) and "
         "Markdown links consistent, "
         "no duplicated top-level headings, trigger sources "
