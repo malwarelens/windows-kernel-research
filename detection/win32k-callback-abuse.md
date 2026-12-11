@@ -49,5 +49,5 @@
 
 ## 参考
 
-- 本仓库：[CVE-2021-1732 分析 · 检测与缓解](../analyses/CVE-2021-1732/analysis.md)
+- 本仓库：[CVE-2021-1732 分析 · 检测与缓解](../analyses/CVE-2021-1732/analysis.md#检测与缓解)
 - 本仓库：[win32k 用户模式回调机制笔记](../kernel-notes/win32k-user-callbacks.md)

@@ -257,6 +257,16 @@ analysis entry cannot silently drift from the layout:
     measured. ``win32k-callback-abuse.md`` was the exception, so
     this check also closes that gap rather than merely guarding
     it.
+35. Every in-page anchor (``#...``) on a relative Markdown link
+    names a heading that actually exists in the target file:
+    check 4 strips the anchor and only verifies the file, so a
+    link to ``analysis.md#检测与缓解`` with a mistyped or
+    renamed section would otherwise pass while GitHub renders a
+    jump to nowhere. Anchors are matched against the target's
+    headings using GitHub's slug rules (lowercased, punctuation
+    stripped, spaces become hyphens); a same-file ``#...`` link
+    is checked against its own file, and a link to a missing
+    file or a non-Markdown target is left to check 4.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -270,6 +280,7 @@ import sys
 import tempfile
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -334,6 +345,53 @@ def check_links(md_files, errors):
                 continue
             if not (md.parent / url).resolve().exists():
                 errors.append(f"{md.relative_to(ROOT)}: broken link -> {url}")
+
+
+def github_slug(heading):
+    """GitHub's anchor slug for a Markdown heading.
+
+    Lowercased, punctuation stripped (backticks included — only the
+    code text survives), spaces become hyphens. ``\\w`` is Unicode
+    aware, so CJK characters survive, matching GitHub rendering of
+    headings such as ``## 检测与缓解`` -> ``检测与缓解``.
+    """
+    slug = heading.strip().lower()
+    slug = re.sub(r"[^\w\s-]", "", slug)
+    return re.sub(r"\s+", "-", slug.strip())
+
+
+def check_link_anchors(md_files, errors):
+    # Check 35: an in-page anchor must name a heading that exists in
+    # the target file. Check 4 strips the anchor and only verifies
+    # the file, so a mistyped section anchor would otherwise pass
+    # while GitHub renders a jump to nowhere.
+    for md in md_files:
+        text = md.read_text(encoding="utf-8")
+        for match in LINK_RE.finditer(text):
+            raw = match.group(1).strip()
+            if not raw or "://" in raw or raw.startswith("mailto:"):
+                continue
+            if "#" not in raw:
+                continue
+            path_part, anchor = raw.split("#", 1)
+            anchor = unquote(anchor)
+            if not anchor:
+                continue
+            target = md if not path_part else (md.parent / path_part).resolve()
+            if not target.exists() or target.suffix.lower() != ".md":
+                # A missing file is already reported by check 4;
+                # a non-Markdown target has no headings to check.
+                continue
+            headings = re.findall(
+                r"^#{1,6} (.+)$",
+                target.read_text(encoding="utf-8"),
+                flags=re.M,
+            )
+            if anchor not in {github_slug(h) for h in headings}:
+                errors.append(
+                    f"{md.relative_to(ROOT)}: link to {raw} names no "
+                    f"heading '{anchor}' in {target.relative_to(ROOT)}"
+                )
 
 
 def check_analysis(entry_dir, errors):
@@ -1495,6 +1553,7 @@ def main():
     notes_count = check_kernel_notes_index(errors)
     check_kernel_notes_anchor_to_analysis(entry_dirs, errors)
     check_links(sorted(ROOT.rglob("*.md")), errors)
+    check_link_anchors(sorted(ROOT.rglob("*.md")), errors)
     check_duplicate_sections(sorted(ROOT.rglob("*.md")), errors)
 
     if errors:
@@ -1528,7 +1587,8 @@ def main():
         "(untested observations labelled 推测/待验证), "
         "kernel notes anchored to a published analysis, "
         "README indexes (including CWE classes) and "
-        "Markdown links consistent, "
+        "Markdown links consistent, in-page anchors naming a real "
+        "heading, "
         "no duplicated top-level headings, trigger sources "
         "carrying no weaponization primitive."
     )
