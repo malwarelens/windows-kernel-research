@@ -267,15 +267,19 @@ analysis entry cannot silently drift from the layout:
     stripped, spaces become hyphens); a same-file ``#...`` link
     is checked against its own file, and a link to a missing
     file or a non-Markdown target is left to check 4.
-36. Every external link in an entry's ``## 参考来源`` (references)
-    section uses ``https://``: checks 7 and 16-17 accept
-    ``http://`` links, so a plaintext reference — the NVD link in
-    CVE-2023-29336 was the exception — would otherwise pass while
-    sending a reader over an unauthenticated channel to a source
-    every other entry cites over HTTPS, and some hosts now refuse
-    or redirect plain HTTP inconsistently. All cited sources
-    (vendor, NVD, KEV, research write-ups) serve HTTPS, so no
-    legitimate reference needs the plaintext form.
+36. Every external link in any Markdown file uses ``https://``:
+    checks 7 and 16-17 accept ``http://`` links, so a plaintext
+    reference — the NVD link in CVE-2023-29336 was the exception —
+    would otherwise pass while sending a reader over an
+    unauthenticated channel to a source every other entry cites
+    over HTTPS, and some hosts now refuse or redirect plain HTTP
+    inconsistently. The check covers every Markdown file, not
+    just an entry's ``## 参考来源`` (references) section: the
+    kernel notes cite external sources too, and a plaintext link
+    there sends a reader over the same unauthenticated channel.
+    All cited sources (vendor, NVD, KEV, research write-ups)
+    serve HTTPS, so no legitimate reference needs the plaintext
+    form.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -737,32 +741,24 @@ def check_reference_links(entry_dir, errors):
         )
 
 
-def check_reference_links_use_https(entry_dir, errors):
-    """Every reference link must use https://, not http://.
+def check_external_links_use_https(md_files, errors):
+    """Every external link in any Markdown file must use https://.
 
     Checks 7 and 16-17 accept either scheme, so a plaintext
     reference would pass while sending a reader over an
-    unauthenticated channel. All cited sources serve HTTPS.
-    A missing references section is already reported by
-    ``check_reference_links`` and is not double-reported here.
+    unauthenticated channel. The scan covers every Markdown
+    file, not just an entry's ``## 参考来源`` section: the
+    kernel notes cite external sources too. All cited sources
+    serve HTTPS, so no legitimate reference needs http://.
     """
-    analysis = entry_dir / "analysis.md"
-    if not analysis.exists():
-        return
-    sections = re.split(
-        r"^## ", analysis.read_text(encoding="utf-8"), flags=re.M
-    )
-    ref_section = next(
-        (s for s in sections if s.startswith("参考来源")), None
-    )
-    if ref_section is None:
-        return
-    for url in re.findall(r"http://[^\s)]+", ref_section, flags=re.I):
-        errors.append(
-            f"{entry_dir.name}: analysis.md cites a plaintext "
-            f"http:// link in '## 参考来源' ({url[:60]}): "
-            "reference links must use https://"
-        )
+    for md in md_files:
+        text = md.read_text(encoding="utf-8")
+        for url in re.findall(r"http://[^\s)]+", text, flags=re.I):
+            errors.append(
+                f"{md.relative_to(ROOT)}: cites a plaintext "
+                f"http:// link ({url[:60]}): "
+                "external links must use https://"
+            )
 
 
 def check_reference_anchors(entry_dir, errors):
@@ -1566,7 +1562,6 @@ def main():
     for entry_dir in entry_dirs:
         check_analysis(entry_dir, errors)
         check_reference_links(entry_dir, errors)
-        check_reference_links_use_https(entry_dir, errors)
         check_reference_anchors(entry_dir, errors)
         check_reference_anchors_name_cve(entry_dir, errors)
         check_reference_nvd_links_name_cve(entry_dir, errors)
@@ -1590,9 +1585,11 @@ def main():
     check_detection_entries_state_verification_status(errors)
     notes_count = check_kernel_notes_index(errors)
     check_kernel_notes_anchor_to_analysis(entry_dirs, errors)
-    check_links(sorted(ROOT.rglob("*.md")), errors)
-    check_link_anchors(sorted(ROOT.rglob("*.md")), errors)
-    check_duplicate_sections(sorted(ROOT.rglob("*.md")), errors)
+    md_files = sorted(ROOT.rglob("*.md"))
+    check_links(md_files, errors)
+    check_link_anchors(md_files, errors)
+    check_external_links_use_https(md_files, errors)
+    check_duplicate_sections(md_files, errors)
 
     if errors:
         print(f"FAILED: {len(errors)} inconsistency(ies):")
@@ -1612,7 +1609,8 @@ def main():
         "content), titles naming their own CVE ID, standard metadata rows, PoC files and build commands, "
         f"{poc_build_note}, "
         "reference links anchored to the vendor advisory and the NVD "
-        "entry for the entry's own CVE over https, every NVD record link naming "
+        "entry for the entry's own CVE, no Markdown file citing a "
+        "plaintext http:// link, every NVD record link naming "
         "the entry's own CVE, every MSRC advisory link naming the "
         "entry's own CVE, KEV-listed entries linking their own CISA "
         "KEV catalog entry, every KEV catalog link naming the "
