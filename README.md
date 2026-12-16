@@ -48,7 +48,7 @@ below, in a table row naming the same CVE as the link it carries, the
 same CWE class(es) as the entry's metadata "漏洞类型" row, and the
 same driver file as the entry's metadata "受影响组件" row,
 every analysis carries the standard sections, each with
-content (not just a header) — and the detection & mitigation
+content (not just a header) and in their standard order — and the detection & mitigation
 section naming at least one defender telemetry source (Sysmon /
 ETW / EDR), and the affected-versions section naming at least
 one affected Windows version, a concrete fixed build number, and a KB number, with every
@@ -75,7 +75,7 @@ comments and string literals excluded, so the header disclaimers
 do not trip it), and the
 standard PoC README sections
 (what it does / does not do, expected behaviour, build, run, risk
-notice), every `detection/` entry is listed once
+notice) in their standard order, every `detection/` entry is listed once
 in that directory's index, links to at least one published analysis,
 names at least one defender telemetry source (Sysmon / ETW / EDR),
 and states its verification status (untested observations labelled

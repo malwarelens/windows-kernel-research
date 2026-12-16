@@ -280,6 +280,20 @@ analysis entry cannot silently drift from the layout:
     All cited sources (vendor, NVD, KEV, research write-ups)
     serve HTTPS, so no legitimate reference needs the plaintext
     form.
+37. The standard sections of every ``analysis.md`` and
+    ``poc/README.md`` appear in their standard order: checks 2
+    and 3 only require the sections to exist (and check 9 that
+    each carries content), so an entry drafted by shuffling
+    blocks from an old one — references before the root cause,
+    the risk notice before the build command — would otherwise
+    pass while every reader who scans entries side by side has
+    to hunt for the section they expect in a fixed place. The
+    background section's title varies, so it is matched by its
+    ``背景`` prefix and must sit between the affected-versions
+    and root-cause sections; entry-specific extra sections
+    (e.g. a PoC README's ``已知局限``) may appear anywhere and
+    are left alone. A missing section is already reported by
+    checks 2 and 3 and is not double-reported here.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -1542,6 +1556,59 @@ def check_kernel_notes_index(errors):
     return len(entry_files)
 
 
+def check_section_order(entry_dir, errors):
+    """Check 37: standard sections appear in their standard order.
+
+    Checks 2 and 3 only require the sections to exist, so an entry
+    whose blocks were shuffled while drafting from an old one would
+    pass while readers scanning entries side by side lose the fixed
+    layout. Only the standard sections' relative order is enforced:
+    entry-specific extra sections may appear anywhere. A missing
+    section is already reported by checks 2 and 3, so only the
+    sections actually present are compared.
+    """
+    cve = entry_dir.name
+    analysis = entry_dir / "analysis.md"
+    if analysis.exists():
+        sections = SECTION_RE.findall(
+            analysis.read_text(encoding="utf-8")
+        )
+        # The background section's title varies ("背景：…"); match
+        # it by prefix so it takes its standard slot between the
+        # affected-versions and root-cause sections.
+        present = [
+            "背景" if title.startswith("背景") else title
+            for title in sections
+        ]
+        expected = [
+            "受影响版本", "背景", "根因分析", "补丁对比思路",
+            "触发条件", "检测与缓解", "参考来源",
+        ]
+        ordered = [title for title in present if title in expected]
+        if ordered != [title for title in expected if title in present]:
+            errors.append(
+                f"{cve}: analysis.md standard sections are out of "
+                f"order (got: {' -> '.join(ordered)}; expected "
+                f"{' -> '.join(expected)})"
+            )
+    poc_readme = entry_dir / "poc" / "README.md"
+    if poc_readme.exists():
+        sections = SECTION_RE.findall(
+            poc_readme.read_text(encoding="utf-8")
+        )
+        ordered = [
+            title for title in sections if title in POC_REQUIRED_SECTIONS
+        ]
+        if ordered != [
+            title for title in POC_REQUIRED_SECTIONS if title in sections
+        ]:
+            errors.append(
+                f"{cve}: poc/README.md standard sections are out of "
+                f"order (got: {' -> '.join(ordered)}; expected "
+                f"{' -> '.join(POC_REQUIRED_SECTIONS)})"
+            )
+
+
 def check_duplicate_sections(md_files, errors):
     for md in md_files:
         sections = SECTION_RE.findall(md.read_text(encoding="utf-8"))
@@ -1574,6 +1641,7 @@ def main():
         check_affected_versions_name_kb(entry_dir, errors)
         check_affected_versions_builds_paired_with_kb(entry_dir, errors)
         check_trigger_no_weaponization(entry_dir, errors)
+        check_section_order(entry_dir, errors)
         if check_poc_compiles(entry_dir, errors):
             compiled += 1
     check_readme_index(entry_dirs, errors)
@@ -1606,7 +1674,7 @@ def main():
     print(
         f"OK: {len(entry_dirs)} analyses, {detection_count} detection entries, "
         f"{notes_count} kernel notes, all standard sections (each with "
-        "content), titles naming their own CVE ID, standard metadata rows, PoC files and build commands, "
+        "content, in their standard order), titles naming their own CVE ID, standard metadata rows, PoC files and build commands, "
         f"{poc_build_note}, "
         "reference links anchored to the vendor advisory and the NVD "
         "entry for the entry's own CVE, no Markdown file citing a "
