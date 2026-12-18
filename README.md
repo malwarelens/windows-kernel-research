@@ -84,7 +84,9 @@ every `kernel-notes/` entry is listed once
 in the supporting-notes list below and links to at least one published
 analysis, and every relative Markdown link
 resolves, with every in-page anchor naming a heading that exists
-in its target file, and no Markdown file repeats a top-level heading.
+in its target file, no Markdown file repeats a top-level heading,
+and every Markdown file carries exactly one top-level (`# `) title
+as its first line.
 
 ```bash
 python3 scripts/check_consistency.py   # exit 0 = consistent, 1 = drift found

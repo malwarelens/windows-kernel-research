@@ -294,6 +294,15 @@ analysis entry cannot silently drift from the layout:
     (e.g. a PoC README's ``已知局限``) may appear anywhere and
     are left alone. A missing section is already reported by
     checks 2 and 3 and is not double-reported here.
+38. Every Markdown file carries exactly one top-level (``# ``)
+    title, as its first non-empty line: check 10 only catches a
+    repeated ``## `` heading, so a file with no title at all, a
+    second ``# `` heading midway (which GitHub renders as a
+    competing document title and breaks the heading outline
+    readers navigate by), or prose before the title would
+    otherwise pass. Every file in the repository already opens
+    with its title; a ``# `` line inside a fenced code block is
+    code (e.g. a shell comment), not a heading, and is ignored.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -1620,6 +1629,38 @@ def check_duplicate_sections(md_files, errors):
                 )
 
 
+def check_single_top_heading(md_files, errors):
+    """Check 38: exactly one ``# `` title, as the first line.
+
+    Check 10 only catches a repeated ``## `` heading, so a file
+    with no title, a second ``# `` heading midway, or prose
+    before the title would otherwise pass while GitHub renders a
+    missing or competing document title. Fenced code blocks are
+    stripped first: a ``# `` line there is code (e.g. a shell
+    comment), not a heading.
+    """
+    for md in md_files:
+        text = re.sub(
+            r"^```.*?^```", "", md.read_text(encoding="utf-8"),
+            flags=re.M | re.S,
+        )
+        titles = re.findall(r"^# (.+)$", text, flags=re.M)
+        if len(titles) != 1:
+            errors.append(
+                f"{md.relative_to(ROOT)}: {len(titles)} top-level "
+                f"'# ' titles (expected exactly 1)"
+            )
+            continue
+        first_line = next(
+            (line for line in text.splitlines() if line.strip()), ""
+        )
+        if not first_line.startswith("# "):
+            errors.append(
+                f"{md.relative_to(ROOT)}: top-level title is not "
+                f"the first line (file opens with: {first_line[:60]!r})"
+            )
+
+
 def main():
     errors = []
     entry_dirs = sorted(p for p in (ROOT / "analyses").iterdir() if p.is_dir())
@@ -1658,6 +1699,7 @@ def main():
     check_link_anchors(md_files, errors)
     check_external_links_use_https(md_files, errors)
     check_duplicate_sections(md_files, errors)
+    check_single_top_heading(md_files, errors)
 
     if errors:
         print(f"FAILED: {len(errors)} inconsistency(ies):")
@@ -1693,7 +1735,9 @@ def main():
         "README indexes (including CWE classes) and "
         "Markdown links consistent, in-page anchors naming a real "
         "heading, "
-        "no duplicated top-level headings, trigger sources "
+        "no duplicated top-level headings, every Markdown file "
+        "carrying exactly one top-level title as its first line, "
+        "trigger sources "
         "carrying no weaponization primitive."
     )
     return 0
