@@ -55,7 +55,7 @@ one affected Windows version, a concrete fixed build number, and a KB number, wi
 fixed build paired with the KB that delivers it — and a title
 naming its own CVE ID, and a metadata
 table naming its own CVE ID with the standard metadata rows filled
-in — the severity row naming a CVSS score in the 0.0–10.0 range (the
+in and in their standard order — the severity row naming a CVSS score in the 0.0–10.0 range (the
 "CVSS 3.1" version token alone does not count) and the fix-date row
 naming a real calendar date that is not in the future — every analysis cites at least one
 external link in its references section, no Markdown file in the

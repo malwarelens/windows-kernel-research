@@ -303,6 +303,16 @@ analysis entry cannot silently drift from the layout:
     otherwise pass. Every file in the repository already opens
     with its title; a ``# `` line inside a fenced code block is
     code (e.g. a shell comment), not a heading, and is ignored.
+39. The standard metadata rows of every ``analysis.md`` appear in
+    their standard order: check 8 only requires the rows to exist
+    (and check 2 that the "漏洞编号" row names the entry's CVE),
+    so an entry drafted by shuffling rows from an old one would
+    otherwise pass while readers comparing entries side by side
+    have to hunt for a field they expect in a fixed place — the
+    same rationale as check 37 for sections, applied to the
+    metadata table. The entry-specific trailing relation row may
+    appear anywhere and is left alone; a missing row is already
+    reported by checks 2 and 8 and is not double-reported here.
 
 Usage:  python3 scripts/check_consistency.py
 Exit code 0 = all checks passed, 1 = at least one inconsistency.
@@ -1618,6 +1628,35 @@ def check_section_order(entry_dir, errors):
             )
 
 
+def check_metadata_row_order(entry_dir, errors):
+    """Check 39: standard metadata rows appear in standard order.
+
+    Check 8 only requires the rows to exist, so an entry whose
+    metadata rows were shuffled while drafting from an old one
+    would pass while readers comparing entries side by side lose
+    the fixed layout — the same rationale as check 37 for
+    sections, applied to the metadata table. Only the standard
+    rows' relative order is enforced: the entry-specific relation
+    row may appear anywhere. A missing row is already reported
+    by checks 2 and 8, so only the rows actually present are
+    compared; a duplicated standard row also fails the comparison.
+    """
+    cve = entry_dir.name
+    analysis = entry_dir / "analysis.md"
+    if not analysis.exists():
+        return
+    preamble = analysis.read_text(encoding="utf-8").split("## ", 1)[0]
+    labels = re.findall(r"^\|\s*([^|]+?)\s*\|", preamble, flags=re.M)
+    expected = ["漏洞编号"] + REQUIRED_METADATA_ROWS
+    ordered = [label for label in labels if label in expected]
+    if ordered != [label for label in expected if label in labels]:
+        errors.append(
+            f"{cve}: analysis.md standard metadata rows are out of "
+            f"order (got: {' -> '.join(ordered)}; expected "
+            f"{' -> '.join(expected)})"
+        )
+
+
 def check_duplicate_sections(md_files, errors):
     for md in md_files:
         sections = SECTION_RE.findall(md.read_text(encoding="utf-8"))
@@ -1683,6 +1722,7 @@ def main():
         check_affected_versions_builds_paired_with_kb(entry_dir, errors)
         check_trigger_no_weaponization(entry_dir, errors)
         check_section_order(entry_dir, errors)
+        check_metadata_row_order(entry_dir, errors)
         if check_poc_compiles(entry_dir, errors):
             compiled += 1
     check_readme_index(entry_dirs, errors)
@@ -1716,7 +1756,7 @@ def main():
     print(
         f"OK: {len(entry_dirs)} analyses, {detection_count} detection entries, "
         f"{notes_count} kernel notes, all standard sections (each with "
-        "content, in their standard order), titles naming their own CVE ID, standard metadata rows, PoC files and build commands, "
+        "content, in their standard order), titles naming their own CVE ID, standard metadata rows in their standard order, PoC files and build commands, "
         f"{poc_build_note}, "
         "reference links anchored to the vendor advisory and the NVD "
         "entry for the entry's own CVE, no Markdown file citing a "
